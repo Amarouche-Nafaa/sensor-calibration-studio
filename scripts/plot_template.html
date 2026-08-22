@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calibration Explorer — ex_real_033</title>
+<style>
+  :root {
+    --bg: var(--card, #16181d);
+    --fg: var(--foreground, #e6e6e6);
+    --muted: var(--muted-foreground, #9aa0a6);
+    --accent: var(--accent, #4f8cff);
+    --border: var(--border, #2a2e35);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 12px;
+    background: transparent; color: var(--fg);
+    font: 13px/1.4 -apple-system, "Segoe UI", sans-serif;
+  }
+  h2 { margin: 0 0 10px; font-size: 15px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  button, select {
+    background: var(--bg); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 5px 10px; cursor: pointer; font-size: 12px;
+  }
+  button:hover { border-color: var(--accent); }
+  .stats { color: var(--muted); font-size: 12px; margin-left: auto; }
+  svg { width: 100%; height: 62vh; display: block; user-select: none; }
+  .legend { display: flex; gap: 16px; margin-top: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend span::before { content: "— "; font-weight: bold; }
+  .l-ref::before { color: #000; content: ""; display:inline-block; width:14px; height:0; border-top:2px solid #888; vertical-align:middle; margin-right:4px; }
+  .tooltip {
+    position: fixed; pointer-events: none; opacity: 0;
+    background: rgba(20,22,26,.95); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 6px 9px; font-size: 11.5px; z-index: 10;
+  }
+</style>
+</head>
+<body>
+<h2>Temperature calibration — test partition (scroll to zoom, drag to pan, hover for values)</h2>
+<div class="controls">
+  <button id="reset">Reset zoom</button>
+  <label><input type="checkbox" id="cb-ref" checked> Reference</label>
+  <label><input type="checkbox" id="cb-cheap" checked> Cheap (raw)</label>
+  <label><input type="checkbox" id="cb-cal" checked> Calibrated</label>
+  <label><input type="checkbox" id="cb-band" checked> 95% interval</label>
+  <span class="stats" id="stat"></span>
+</div>
+<svg id="chart"></svg>
+<div class="legend">
+  <span class="l-ref">Reference sensor</span>
+  <span style="--c:#999"><b style="color:#999">—</b> Cheap sensor</span>
+  <span style="--c:#43a047"><b style="color:#43a047">—</b> Calibrated</span>
+  <span style="--c:#42a5f5"><b style="color:#42a5f555">▬</b> 95% interval</span>
+</div>
+<div class="tooltip" id="tip"></div>
+
+<script>
+// Data is injected by the generator script as: const SERIES = [...]
+/*__DATA__*/
+
+const svg = document.getElementById("chart");
+const tip = document.getElementById("tip");
+let W, H, xScale, yScale, view = null;
+
+function extent() {
+  let t0 = Infinity, t1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (const s of SERIES) for (let i = 0; i < s.t.length; i++) {
+    if (s.t[i] < t0) t0 = s.t[i];
+    if (s.t[i] > t1) t1 = s.t[i];
+    const vs = [s.ref?.[i], s.cheap?.[i], s.cal?.[i], s.lo?.[i], s.hi?.[i]];
+    for (const v of vs) { if (v != null && isFinite(v)) { if (v < v0) v0 = v; if (v > v1) v1 = v; } }
+  }
+  return { t0, t1, v0: Math.floor(v0 - 1), v1: Math.ceil(v1 + 1) };
+}
+const E = extent();
+
+function render() {
+  const r = svg.getBoundingClientRect();
+  W = r.width; H = r.height;
+  const m = { l: 46, r: 12, t: 10, b: 34 };
+  const vw = view || { t0: E.t0, t1: E.t1 };
+  xScale = t => m.l + (t - vw.t0) / (vw.t1 - vw.t0) * (W - m.l - m.r);
+  yScale = v => H - m.b - (v - E.v0) / (E.v1 - E.v0) * (H - m.t - m.b);
+
+  let html = "";
+  // y gridlines
+  for (let v = Math.ceil(E.v0); v <= E.v1; v += 5) {
+    const y = yScale(v);
+    html += `<line x1="${m.l}" y1="${y}" x2="${W - m.r}" y2="${y}" stroke="var(--border)" stroke-width="0.5"/>`;
+    html += `<text x="${m.l - 6}" y="${y + 3}" fill="var(--muted)" font-size="10" text-anchor="end">${v}°</text>`;
+  }
+  // month ticks
+  const d0 = new Date(vw.t0), months = [];
+  const dc = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), 1));
+  while (+dc < vw.t1) { months.push(+dc); dc.setUTCMonth(dc.getUTCMonth() + 1); }
+  const names = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  for (const t of months) {
+    const x = xScale(t), d = new Date(t);
+    html += `<line x1="${x}" y1="${H - m.b}" x2="${x}" y2="${m.t}" stroke="var(--border)" stroke-width="0.5"/>`;
+    html += `<text x="${x}" y="${H - m.b + 16}" fill="var(--muted)" font-size="10" text-anchor="middle">${names[d.getUTCMonth()]} ${d.getUTCFullYear()}</text>`;
+  }
+
+  const showRef = document.getElementById("cb-ref").checked,
+        showCheap = document.getElementById("cb-cheap").checked,
+        showCal = document.getElementById("cb-cal").checked,
+        showBand = document.getElementById("cb-band").checked;
+
+  for (const s of SERIES) {
+    // find visible index range
+    let i0 = s.t.findIndex(t => t >= vw.t0), i1 = s.t.findIndex(t => t > vw.t1);
+    if (i0 < 0) i0 = 0; if (i1 < 0) i1 = s.t.length;
+    if (i1 - i0 < 2) continue;
+    const pts = i => `${xScale(s.t[i])},${yScale(v)}`;
+    function path(getV) {
+      let p = "", pen = false;
+      for (let i = i0; i < i1; i++) {
+        const v = getV(i);
+        if (v == null || !isFinite(v)) { pen = false; continue; }
+        p += (pen ? "L" : "M") + xScale(s.t[i]).toFixed(1) + "," + yScale(v).toFixed(1);
+        pen = true;
+      }
+      return p;
+    }
+    if (showBand && s.lo) {
+      let up = "", dn = "";
+      for (let i = i0; i < i1; i++) {
+        if (s.hi[i] == null || !isFinite(s.hi[i])) continue;
+        up += xScale(s.t[i]).toFixed(1) + "," + yScale(s.hi[i]).toFixed(1) + " ";
+        dn = xScale(s.t[i]).toFixed(1) + "," + yScale(s.lo[i]).toFixed(1) + " " + dn;
+      }
+      if (up) html += `<polygon points="${up}${dn}" fill="#42a5f5" opacity="0.13"/>`;
+    }
+    if (showCheap && s.cheap)
+      html += `<path d="${path(i => s.cheap[i])}" fill="none" stroke="#9e9e9e" stroke-width="1" opacity="0.65"/>`;
+    if (showRef && s.ref)
+      html += `<path d="${path(i => s.ref[i])}" fill="none" stroke="currentColor" stroke-width="1.4" style="color:#bbb"/>`;
+    if (showCal && s.cal) {
+      // draw in status-colored segments
+      let segStart = null, curStatus = null, d = "";
+      const flush = (endI) => {
+        if (segStart != null && endI > segStart) {
+          const col = curStatus === "FAULT" ? "#e53935" : curStatus === "DEGRADED" ? "#fb8c00" : "#43a047";
+          let pp = "", pen = false;
+          for (let i = segStart; i <= endI; i++) {
+            const v = s.cal[i]; if (v == null || !isFinite(v)) continue;
+            pp += (pen ? "L" : "M") + xScale(s.t[i]).toFixed(1) + "," + yScale(v).toFixed(1); pen = true;
+          }
+          if (pp) html += `<path d="${pp}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
+        }
+        segStart = null;
+      };
+      for (let i = i0; i < i1; i++) {
+        if (!s.status || !s.cal[i] || !isFinite(s.cal[i])) { flush(i - 1); continue; }
+        if (s.status[i] !== curStatus) { flush(i - 1); curStatus = s.status[i]; segStart = i; }
+        else if (segStart == null) segStart = i;
+      }
+      flush(i1 - 1);
+    }
+  }
+  svg.innerHTML = html;
+}
+
+// zoom & pan
+let dragX = null, dragView = null;
+svg.addEventListener("wheel", e => {
+  e.preventDefault();
+  const r = svg.getBoundingClientRect();
+  const frac = (e.clientX - 46) / (r.width - 58);
+  const v = view || { t0: E.t0, t1: E.t1 };
+  const span = v.t1 - v.t0;
+  const factor = e.deltaY > 0 ? 1.2 : 1 / 1.2;
+  let nspan = Math.min(span * factor, E.t1 - E.t0);
+  const anchor = v.t0 + frac * span;
+  let nt0 = anchor - frac * nspan, nt1 = nt0 + nspan;
+  nt0 = Math.max(E.t0, nt0); nt1 = Math.min(E.t1, nt1);
+  view = (nt1 - nt0 >= (E.t1 - E.t0) * 0.98) ? null : { t0: nt0, t1: nt1 };
+  render();
+}, { passive: false });
+svg.addEventListener("mousedown", e => { dragX = e.clientX; dragView = view || { t0: E.t0, t1: E.t1 }; });
+window.addEventListener("mousemove", e => {
+  if (dragX == null) return hideTip();
+  const dx = e.clientX - dragX;
+  if (Math.abs(dx) < 3) return;
+  const r = svg.getBoundingClientRect();
+  const span = dragView.t1 - dragView.t0;
+  const shift = -dx / (r.width - 58) * span;
+  let nt0 = Math.max(E.t0, dragView.t0 + shift);
+  let nt1 = Math.min(E.t1, dragView.t1 + shift);
+  view = { t0: nt0, t1: nt1 };
+  render();
+});
+window.addEventListener("mouseup", () => dragX = null);
+document.getElementById("reset").onclick = () => { view = null; render(); };
+for (const id of ["cb-ref","cb-cheap","cb-cal","cb-band"])
+  document.getElementById(id).onchange = render;
+
+function hideTip(){ tip.style.opacity = 0; }
+svg.addEventListener("mousemove", e => {
+  if (dragX != null) return hideTip();
+  const r = svg.getBoundingClientRect();
+  const v = view || { t0: E.t0, t1: E.t1 };
+  const t = v.t0 + (e.clientX - 46) / (r.width - 58) * (v.t1 - v.t0);
+  let best = null, bestDist = Infinity;
+  for (const s of SERIES) {
+    // binary search
+    let lo = 0, hi = s.t.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (s.t[mid] < t) lo = mid + 1; else hi = mid; }
+    const dist = Math.abs(s.t[lo] - t);
+    if (dist < bestDist) { bestDist = dist; best = { s, i: lo }; }
+  }
+  const tol = (v.t1 - v.t0) / (r.width - 58) * 8;
+  if (!best || bestDist > tol) return hideTip();
+  const { s, i } = best;
+  const rows = [`<b>${new Date(s.t[i]).toISOString().slice(0,16).replace("T"," ")}</b>`];
+  if (s.ref?.[i] != null) rows.push(`ref: ${s.ref[i].toFixed(2)} °C`);
+  if (s.cheap?.[i] != null) rows.push(`cheap: ${s.cheap[i].toFixed(2)} °C`);
+  if (s.cal?.[i] != null) rows.push(`calibrated: ${s.cal[i].toFixed(2)} °C (${s.status?.[i] ?? ""})`);
+  tip.innerHTML = rows.join("<br>");
+  tip.style.opacity = 1;
+  tip.style.left = (e.clientX + 14) + "px";
+  tip.style.top = (e.clientY + 14) + "px";
+});
+
+render();
+new ResizeObserver(render).observe(svg);
+</script>
+</body>
+</html>

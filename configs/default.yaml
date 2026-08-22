@@ -1,0 +1,88 @@
+project:
+  name: temperature_sensor_calibration
+  seed: 42
+  timezone: UTC
+
+data:
+  timestamp_column: timestamp
+  cheap_column: cheap_temperature_c
+  reference_column: reference_temperature_c
+  run_column: run_id
+  condition_column: condition_id
+  unit_column: sensor_unit_id
+  quality_columns: []
+  input_frequency_hz: null
+  common_frequency_hz: 1.0
+  max_interpolation_gap_seconds: 2.0
+  derivative_window: 7
+  derivative_polyorder: 2
+  lookback_seconds: 60.0
+  target_mode: reference_equivalent
+
+synchronization:
+  initial_max_lag_seconds: 30.0
+  estimate_on_training_only: true
+  derivative_smoothing_window: 7
+  minimum_transition_points: 20
+  allow_fractional_lag: true
+
+splits:
+  train_fraction: 0.60
+  validation_fraction: 0.20
+  calibration_fraction: 0.10
+  test_fraction: 0.10
+  group_column: run_id
+  guard_seconds: 60.0
+
+characterization:
+  step_fraction: 0.6321205588
+  plateau_min_seconds: 30.0
+  min_step_amplitude_c: 1.0
+
+state_space:
+  order: 2
+  process_noise: 0.01
+  measurement_noise: 0.05
+  initial_state_variance: 1.0
+  max_residual_c: 5.0
+
+model:
+  channels: null
+  tcn_blocks: 4
+  tcn_channels: 32
+  tcn_kernel_size: 3
+  tcn_dropout: 0.10
+  tcn_dilations: [1, 2, 4, 8]
+  residual_limit_c: 10.0
+  output_distribution: student_t
+  student_t_df: 5.0
+  ensemble_size: 3
+
+training:
+  batch_size: 128
+  epochs: 100
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  gradient_clip_norm: 1.0
+  patience: 15
+  huber_delta: 1.0
+  dynamic_loss_weight: 0.10
+  physics_loss_weight: 0.01
+  num_workers: 0
+  device: auto
+
+fault_detection:
+  nominal_quantile: 0.999
+  score_window: 5
+  persistence_count: 3
+  range_min_c: -80.0
+  range_max_c: 180.0
+  max_rate_c_per_second: 20.0
+  max_missing_seconds: 10.0
+  uncertainty_z_limit: 4.0
+
+paths:
+  raw_dir: data/raw
+  interim_dir: data/interim
+  processed_dir: data/processed
+  artifact_dir: artifacts

@@ -1,0 +1,24 @@
+# Environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# Experiment outputs (regenerable from configs + data; metrics are exported
+# to experiments_index.csv which IS tracked)
+experiment_real_data/
+experiments/
+
+# Datasets (large; provenance documented in real_data/*/README.md)
+real_data/**/*.csv
+
+# Local notes
+mynotes.md
+
+# OS noise
+Thumbs.db
+.DS_Store

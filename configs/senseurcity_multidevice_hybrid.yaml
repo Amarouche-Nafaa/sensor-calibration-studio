@@ -1,0 +1,132 @@
+# ============================================================
+# SensEURCity multi-device colocation configuration
+# ------------------------------------------------------------
+# Input: real_data/senseurcity_multidevice_colocation/
+#        senseurcity_multidevice_model_ready.csv
+# 5 sensor units, 2 cities (Antwerp, Oslo), 2 colocation periods
+# per device (2020 spring/summer + 2021 late winter/spring),
+# 82 natural gap-delimited runs, ~693k minute samples.
+# Based on configs/senseurcity_antwerp_temperature_optimized_no_physics.yaml.
+# ============================================================
+experiment:
+  name: senseurcity_multidevice_temperature_calibration
+  seed: 42
+  timezone: UTC
+
+data:
+  timestamp_column: timestamp
+  cheap_column: cheap_temperature_c
+  reference_column: reference_temperature_c
+  run_column: run_id
+  condition_column: condition_id
+  unit_column: sensor_unit_id
+  quality_columns: []
+  # No extra CSV columns; time features are generated from the timestamp below.
+  extra_numeric_columns:
+    - time_of_day_sin
+    - time_of_day_cos
+    - is_night
+    - is_day
+    - is_evening
+  # Source files are already on a one-minute grid.
+  input_frequency_hz: 0.0166666666666667
+  common_frequency_hz: 0.0166666666666667
+  # Matches the dataset's run segmentation: any gap > 10 min starts a new run,
+  # so interpolation never bridges a run boundary.
+  max_interpolation_gap_seconds: 600.0
+  derivative_window: 5
+  derivative_polyorder: 2
+  # Optimized lookback from the earlier sweeps (20 minutes at 1-minute grid).
+  lookback_seconds: 1200.0
+  target_mode: reference_equivalent
+
+synchronization:
+  initial_max_lag_seconds: 1800.0
+  estimate_on_training_only: true
+  derivative_smoothing_window: 5
+  minimum_transition_points: 20
+  allow_fractional_lag: true
+
+splits:
+  # With many runs the group fractions are now well approximated.
+  train_fraction: 0.70
+  validation_fraction: 0.10
+  calibration_fraction: 0.10
+  test_fraction: 0.10
+  group_column: run_id
+  guard_seconds: 3600.0
+  # "run_id" splits whole runs (default; well balanced with 82 runs).
+  # Set to "condition_id" for the strict cross-sensor/cross-season
+  # generalization test where entire sensor-periods are held out — expect
+  # much higher error, that is the point of the test.
+  split_group_column: run_id
+
+state_space:
+  order: 2
+  process_noise: 0.05
+  measurement_noise: 0.30
+  initial_state_variance: 1.0
+  max_residual_c: 25.0
+
+model:
+  channels: null
+  tcn_blocks: 4
+  tcn_channels: 32
+  tcn_kernel_size: 3
+  tcn_dropout: 0.10
+  tcn_dilations: [1, 2, 4, 8]
+  # Raw bias spans +2..+4 C across devices/seasons and diurnal swing is large;
+  # keep the generous bounded correction.
+  residual_limit_c: 25.0
+  output_distribution: student_t
+  student_t_df: 5.0
+  ensemble_size: 3
+
+training:
+  batch_size: 256
+  epochs: 100
+  learning_rate: 0.0005
+  weight_decay: 0.0001
+  gradient_clip_norm: 1.0
+  patience: 15
+  huber_delta: 1.00
+  dynamic_loss_weight: 0.10
+  physics_loss_weight: 0.10
+  num_workers: 0
+  device: auto
+  # New: cosine LR schedule with linear warmup ("none" reverts to constant LR).
+  lr_schedule: cosine
+  warmup_epochs: 3
+  min_lr_fraction: 0.05
+  seed: 42
+
+fault_detection:
+  nominal_quantile: 0.999
+  score_window: 5
+  persistence_count: 3
+  range_min_c: -40.0
+  range_max_c: 60.0
+  max_rate_c_per_second: 0.02
+  max_missing_seconds: 600.0
+  uncertainty_z_limit: 4.0
+
+paths:
+  raw_dir: real_data/senseurcity_multidevice_colocation
+  interim_dir: data/interim
+  processed_dir: data/processed
+  artifact_dir: artifacts
+
+# Ablation mode read by train_hybrid.py (physical_only | no_physics | hybrid).
+multidevice:
+  enabled: true
+  mode: hybrid
+  allowed_modes:
+    - physical_only
+    - no_physics
+    - hybrid
+  use_state_space_observer: true
+  use_residual_tcn: true
+  use_physics_loss: false
+  keep_same_dataset: true
+  keep_same_split: true
+  keep_same_random_seed: true

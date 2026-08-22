@@ -1,0 +1,109 @@
+{
+  "source": "Zenodo record 17858205 (SensEURCity v0.3); concept DOI 10.5281/zenodo.7256405",
+  "license": "CC-BY-4.0",
+  "periods": [
+    {
+      "device": "Antwerp_402723",
+      "period": "first",
+      "site": "ANT_REF_R801",
+      "start": "2020-03-26",
+      "end": "2020-06-18",
+      "n_rows": 103180,
+      "n_runs": 7,
+      "raw_bias_c": 3.351
+    },
+    {
+      "device": "Antwerp_402723",
+      "period": "second",
+      "site": "ANT_REF_R801",
+      "start": "2021-02-17",
+      "end": "2021-04-15",
+      "n_rows": 81994,
+      "n_runs": 4,
+      "raw_bias_c": 3.852
+    },
+    {
+      "device": "Antwerp_4043A7",
+      "period": "first",
+      "site": "ANT_REF_R801",
+      "start": "2020-03-26",
+      "end": "2020-06-18",
+      "n_rows": 102321,
+      "n_runs": 8,
+      "raw_bias_c": 3.316
+    },
+    {
+      "device": "Antwerp_4043A7",
+      "period": "second",
+      "site": "ANT_REF_R801",
+      "start": "2021-02-17",
+      "end": "2021-04-15",
+      "n_rows": 82504,
+      "n_runs": 5,
+      "raw_bias_c": 2.051
+    },
+    {
+      "device": "Antwerp_40499C",
+      "period": "first",
+      "site": "ANT_REF_R801",
+      "start": "2020-03-26",
+      "end": "2020-06-18",
+      "n_rows": 102823,
+      "n_runs": 8,
+      "raw_bias_c": 3.611
+    },
+    {
+      "device": "Antwerp_40499C",
+      "period": "second",
+      "site": "ANT_REF_R801",
+      "start": "2021-02-17",
+      "end": "2021-04-15",
+      "n_rows": 80758,
+      "n_runs": 5,
+      "raw_bias_c": 2.296
+    },
+    {
+      "device": "Oslo_649526",
+      "period": "first",
+      "site": "OSL_REF_KVN",
+      "start": "2020-08-18",
+      "end": "2020-10-28",
+      "n_rows": 50216,
+      "n_runs": 2,
+      "raw_bias_c": 2.363
+    },
+    {
+      "device": "Oslo_649526",
+      "period": "second",
+      "site": "OSL_REF_KVN",
+      "start": "2021-01-19",
+      "end": "2021-04-09",
+      "n_rows": 10619,
+      "n_runs": 21,
+      "raw_bias_c": 2.883
+    },
+    {
+      "device": "Oslo_652D3A",
+      "period": "first",
+      "site": "OSL_REF_KVN",
+      "start": "2020-08-18",
+      "end": "2020-10-28",
+      "n_rows": 67532,
+      "n_runs": 1,
+      "raw_bias_c": 2.359
+    },
+    {
+      "device": "Oslo_652D3A",
+      "period": "second",
+      "site": "OSL_REF_KVN",
+      "start": "2021-01-19",
+      "end": "2021-04-09",
+      "n_rows": 10619,
+      "n_runs": 21,
+      "raw_bias_c": 3.145
+    }
+  ],
+  "total_rows": 692566,
+  "total_runs": 82,
+  "sensors": 5
+}
