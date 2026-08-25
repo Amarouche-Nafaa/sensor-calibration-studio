@@ -1,67 +1,99 @@
-# Temperature Sensor Calibration
+# Sensor Calibration Studio
 
-This repository implements a leakage-resistant, dynamic calibration pipeline for a low-cost temperature sensor paired with a trusted reference. It contains classical baselines, state-space dynamics, a causal TCN residual model, uncertainty estimation, fault detection, hyperparameter search, evaluation, and automated tests.
+**Sensor Calibration Studio** is a local-first Python application for calibrating paired low-cost sensors against a trusted reference. It supports a full causal **TCN + thermal-observer** workflow for temperature, plus lightweight paired-scalar calibration for relative humidity, pressure, named gas species, and custom scalar signals.
 
-## VS Code setup
+All CSV files, model artifacts, reports, and logs remain on the user’s computer. The repository contains **no private sensor datasets, experiment outputs, trained checkpoints, or machine-specific paths**.
 
-Open the repository folder in VS Code. Create a virtual environment from the integrated terminal:
+## What the software provides
+
+| Workflow | Purpose | Main outputs |
+|---|---|---|
+| Temperature | Full local thermal observer and causal TCN calibration with an exclusive sensor-unit test holdout | Experiment configuration, datasets, trained model, monitor, predictions, metrics, interactive explorer, and logs |
+| Relative humidity, pressure, gas, custom scalar | Local paired-scalar identity or affine calibration with modality-aware validation | Deployable scalar model package, predictions, metrics, split manifest, model card, and four interactive HTML diagnostics |
+
+The studio always reserves every run of one selected `sensor_unit_id` for final testing. Train, validation, and calibration allocations apply only to the remaining units and must total 100%.
+
+## Quick start
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/YOUR-ACCOUNT/sensor-calibration-studio.git
+cd sensor-calibration-studio
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev,ui]"
+python -m streamlit run .\app\calibration_studio.py
+```
+
+### macOS or Linux
 
 ```bash
+git clone https://github.com/YOUR-ACCOUNT/sensor-calibration-studio.git
+cd sensor-calibration-studio
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install -e ".[dev]"
+python -m pip install -e ".[dev,ui]"
+python -m streamlit run app/calibration_studio.py
 ```
 
-On Windows PowerShell, use `.venv\\Scripts\\Activate.ps1` instead of the `source` command. Select the `.venv` interpreter in **Python: Select Interpreter**.
+Open the local address shown by Streamlit, normally `http://localhost:8501`.
 
-Run the complete test suite before adding real data:
+## Use the local studio
 
-```bash
-pytest
+1. Select a sensor modality and choose a CSV from your own computer.
+2. Map the required timestamp, low-cost value, reference value, run, and `sensor_unit_id` fields.
+3. Review the data-quality checks and reserve one complete sensor unit for testing.
+4. For temperature, configure the full TCN/thermal model, including lookback, mode, epochs, ensemble size, learning rate, sampling interval, and seed. For the other modalities, configure the relevant paired-scalar settings.
+5. Allocate the remaining sensor units across train, validation, and calibration; the three values must total 100%.
+6. Enter a **local output folder that you own**. The application never pre-fills an author-specific path.
+7. Run the calibration and inspect the locally saved results.
+
+The temperature workflow stages the selected CSV locally, creates a derived configuration with your mapped columns and split choices, and starts the retained full pipeline. Its base configuration is `configs/default.yaml`; your source file is not edited.
+
+## CSV contract
+
+The normal studio flow requires the following user-mapped columns. Names may differ; the mapping UI records the names selected for each run.
+
+| Required field | Purpose |
+|---|---|
+| Timestamp | Parseable observation time; stored and processed as UTC |
+| Low-cost measurement | Raw value produced by the sensor being calibrated |
+| Reference measurement | Trusted paired reference used for calibration and evaluation |
+| Run / segment ID | User-defined continuous sequence boundary; model windows never cross it |
+| Sensor unit ID | Complete sensor pair identifier used to choose the exclusive test unit |
+
+Optional fields are a deployment/condition label and sensor age in days. The streamlined studio does not request environmental or operating-context columns.
+
+## Command-line temperature workflow
+
+The full pipeline can also be run from PowerShell after placing a local CSV under `real_data/` and selecting a configuration:
+
+```powershell
+.\run_pipeline_real_data.ps1 `
+  -ExperimentNumber "temperature_run_001" `
+  -RealDataRelativePath "your_folder\your_temperature_data.csv" `
+  -SourceConfigRelativePath "configs\default.yaml" `
+  -OutputRoot "D:\calibration_outputs\temperature_run_001"
 ```
 
-The expected input is a CSV with at least these columns:
+The supplied `OutputRoot` keeps all generated artifacts outside the repository. Reusing an experiment ID replaces only output files for that ID within the chosen output root.
 
-```text
-timestamp,cheap_temperature_c,reference_temperature_c,run_id
-2026-01-01T00:00:00.000Z,20.11,20.00,run_001
+## Validation and development
+
+```powershell
+python -m pytest -q
+python -m ruff check .
 ```
 
-Optional columns include `condition_id`, `sensor_unit_id`, device quality flags, supply voltage, humidity, airflow, and other variables available at deployment. Place raw files under `data/raw/`; do not edit them in place.
+The test suite uses generated fixtures and does not require private field data. See [CONTRIBUTING.md](CONTRIBUTING.md) for development expectations, [SECURITY.md](SECURITY.md) for vulnerability reporting, and [docs/LOCAL_APPLICATION.md](docs/LOCAL_APPLICATION.md) for detailed local application guidance.
 
-## Execution order
+## Repository hygiene
 
-1. `python scripts/validate_data.py --input data/raw/paired_sensor.csv --config configs/default.yaml`
-2. `python scripts/characterize.py --input data/raw/paired_sensor.csv --config configs/default.yaml --output artifacts/characterization`
-3. `python scripts/build_dataset.py --input data/raw/paired_sensor.csv --config configs/default.yaml --output data/processed/dataset.npz`
-4. `python scripts/train_baselines.py --input data/processed/dataset.npz --config configs/default.yaml --output artifacts/baselines`
-5. `python scripts/train_hybrid.py --input data/processed/dataset.npz --config configs/default.yaml --output artifacts/hybrid`
-6. `python scripts/calibrate_monitor.py --input data/processed/dataset.npz --model artifacts/hybrid/best.pt --config configs/default.yaml --output artifacts/monitor`
-7. `python scripts/evaluate.py --input data/processed/dataset.npz --model artifacts/hybrid/best.pt --config configs/default.yaml --output artifacts/evaluation`
+Input data, model checkpoints, local results, logs, virtual environments, caches, and derived studio configurations are excluded through `.gitignore`. Keep operational sensor data and generated calibration artifacts outside version control.
 
-The first implementation is intentionally explicit. Run each stage and inspect its artifacts before moving to the next stage. Do not tune on the final test runs.
+## License and citation
 
-## Repository structure
-
-```text
-data/raw/                 immutable sensor exports
-data/interim/             synchronized/intermediate tables
-data/processed/           model-ready datasets
-configs/                  YAML configuration
-src/temperature_calibration/
-  io/                      loading and validation
-  preprocessing/           synchronization, features, windows, splits
-  characterization/        response time, plateaus, hysteresis
-  models/                  baselines, state-space, causal TCN, hybrid
-  training/                losses, loops, search, serialization
-  monitoring/              uncertainty, conformal intervals, faults
-  evaluation/              metrics and reports
-scripts/                   command-line entry points
-tests/                    unit and integration tests
-artifacts/                models, metrics, plots, manifests
-```
-
-## Scientific safeguards
-
-The pipeline uses complete-run splits rather than random windows, fits preprocessing only on training groups, keeps the model causal, preserves raw data, and reports uncertainty separately from point error. A reference sensor is treated as a measurement with uncertainty, not perfect ground truth. The final model should be selected by blocked validation across unseen thermal episodes and conditions.
+This project is distributed under the [MIT License](LICENSE). If you use the software in academic work, see [CITATION.cff](CITATION.cff).

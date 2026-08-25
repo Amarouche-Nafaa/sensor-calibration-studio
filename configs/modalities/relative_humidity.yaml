@@ -1,0 +1,33 @@
+experiment:
+  name: relative_humidity_pair_holdout
+
+measurement:
+  type: relative_humidity
+  value_unit: "%RH"
+  reference_unit: "%RH"
+  physical_min: 0.0
+  physical_max: 100.0
+  transform: identity
+  recommended_context: [temperature]
+
+columns:
+  timestamp: timestamp
+  cheap_value: cheap_relative_humidity
+  reference_value: reference_relative_humidity
+  run_id: run_id
+  pair_id: sensor_pair_id
+  site_id: site_id
+  condition_id: condition_id
+  context_columns: [temperature_c]
+  sensor_age_days: sensor_age_days
+  time_since_calibration_days: time_since_calibration_days
+  maintenance_event: maintenance_event
+
+splits:
+  holdout_strategy: pair
+  held_out_entity: pair_004
+  seed: 42
+  fractions: {train: 0.7, validation: 0.1, calibration: 0.1, test: 0.1}
+
+model:
+  baseline: static_affine

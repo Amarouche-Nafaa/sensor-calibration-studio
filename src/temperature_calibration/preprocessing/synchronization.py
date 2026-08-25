@@ -21,7 +21,7 @@ def resample_common_grid(
     frequency_hz: float,
     max_interpolation_gap_seconds: float = 2.0,
 ) -> pd.DataFrame:
-    """Resample each run independently; never interpolate across large gaps."""
+    """Resample each input-defined run independently without creating new run IDs from gaps."""
     if frequency_hz <= 0:
         raise ValueError("frequency_hz must be positive")
     c = sensor_frame.columns

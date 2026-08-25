@@ -7,7 +7,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-
 from support_diagnostics import load_partition, score_windows
 
 
@@ -34,15 +33,15 @@ def _finite(values: pd.Series) -> pd.Series:
 def _group_metrics(frame: pd.DataFrame, mask: pd.Series) -> dict[str, Any]:
     subset = frame.loc[mask]
     if subset.empty or "reference_temperature_c" not in subset:
-        return {"n": int(len(subset))}
+        return {"n": len(subset)}
     reference = _finite(subset["reference_temperature_c"])
     prediction = _finite(subset["corrected_temperature_c"])
     valid = reference.notna() & prediction.notna()
     if not valid.any():
-        return {"n": int(len(subset)), "n_valid_reference_labels": 0}
+        return {"n": len(subset), "n_valid_reference_labels": 0}
     error = prediction[valid] - reference[valid]
     return {
-        "n": int(len(subset)),
+        "n": len(subset),
         "n_valid_reference_labels": int(valid.sum()),
         "mae_c": float(error.abs().mean()),
         "rmse_c": float(np.sqrt(np.mean(np.square(error.to_numpy(float))))),
@@ -128,7 +127,7 @@ def annotate(
     tail = merged["tail_ood_flag"].astype(bool)
     metrics["training_support_diagnostics"] = {
         "profile_path": str(profile_path),
-        "n_prediction_rows": int(len(merged)),
+        "n_prediction_rows": len(merged),
         "feature_ood_count": int(ood.sum()),
         "feature_ood_fraction": float(ood.mean()) if len(merged) else 0.0,
         "strict_ood_count": int(strict.sum()),

@@ -11,7 +11,6 @@ import pandas as pd
 from temperature_calibration.inference import Calibrator
 from temperature_calibration.io.artifacts import load_windowed
 
-
 STATUS_COLORS = {
     "VALID": "#2e7d32",
     "DEGRADED": "#f9a825",
@@ -137,7 +136,7 @@ def _build_metrics(frame: pd.DataFrame, cheap_source: str) -> dict[str, object]:
     interval_width = upper - lower
 
     metrics: dict[str, object] = {
-        "n_predictions": int(len(frame)),
+        "n_predictions": len(frame),
         "n_valid_reference_labels": int(valid_reference.sum()),
         "cheap_value_source": cheap_source,
         "number_of_runs": int(frame["group"].nunique()),

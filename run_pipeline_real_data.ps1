@@ -5,9 +5,10 @@
 #   ./run_pipeline_real_data.ps1 -ExperimentNumber "030"
 # ============================================================
 param(
-    [string]$ExperimentNumber = "033",
-    [string]$RealDataRelativePath = "senseurcity_multidevice_colocation\senseurcity_multidevice_model_ready.csv",
-    [string]$SourceConfigRelativePath = "configs\senseurcity_multidevice_hybrid.yaml"
+    [string]$ExperimentNumber = "temperature_run_001",
+    [string]$RealDataRelativePath = "studio_uploads\your_temperature_dataset.csv",
+    [string]$SourceConfigRelativePath = "configs\default.yaml",
+    [string]$OutputRoot = ""
 )
 
 # Stop immediately if any command fails.
@@ -28,7 +29,11 @@ Set-Location $ProjectRoot
 # ============================================================
 $RealDataFile = Join-Path $ProjectRoot "real_data\$RealDataRelativePath"
 $SourceConfig = Join-Path $ProjectRoot $SourceConfigRelativePath
-$ExperimentRoot = Join-Path $ProjectRoot "experiment_real_data"
+$ExperimentRoot = if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
+    Join-Path $ProjectRoot "experiment_real_data"
+} else {
+    [IO.Path]::GetFullPath($OutputRoot)
+}
 
 if (-not (Test-Path -LiteralPath $RealDataFile -PathType Leaf)) {
     throw "Real-data CSV not found: $RealDataFile"
@@ -282,6 +287,12 @@ Write-Host "8c. Exporting interactive HTML explorer..." -ForegroundColor Cyan
     --output $PredictionExplorer
 $ExplorerExit = $LASTEXITCODE
 if($ExplorerExit -ne 0){ throw "Interactive explorer export failed with exit code $ExplorerExit" }
+
+# ============================================================
+# 8d. Append this experiment to the project results index.
+# ============================================================
+Write-Host "8d. Updating experiments_index.csv..." -ForegroundColor Cyan
+& $Python scripts\build_results_index.py --append $PredictionMetrics --tree real --output (Join-Path $ExperimentRoot "experiments_index.csv")
 
 
 # ============================================================

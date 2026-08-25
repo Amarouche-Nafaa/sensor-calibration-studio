@@ -61,15 +61,22 @@ def main() -> None:
         extra_numeric=extra,
     )
     fractions = config.get("splits", {})
-    # Optional higher-level split: "run_id" (default) or e.g. "condition_id"
-    # for cross-sensor/cross-season generalization experiments.
+    # Split development groups at run level by default. A separate holdout
+    # column can reserve every run from one physical pair for test only.
     group_by_column = str(fractions.get("split_group_column", "") or "").strip() or None
+    held_out_group_column = str(fractions.get("held_out_group_column", "") or "").strip() or None
+    split_strategy = str(fractions.get("split_strategy", "stratified_group") or "stratified_group")
+    held_out_group = str(fractions.get("held_out_group", "") or "").strip() or None
+    split_seed = int(config.get("project", {}).get("seed", config.get("experiment", {}).get("seed", 42)))
     manifest = make_group_split(
         frame,
         columns,
         {name: float(fractions[f"{name}_fraction"]) for name in ["train", "validation", "calibration", "test"]},
-        seed=int(config.get("project", {}).get("seed", config.get("experiment", {}).get("seed", 42))),
+        seed=split_seed,
         group_by_column=group_by_column,
+        split_strategy=split_strategy,
+        held_out_group=held_out_group,
+        held_out_group_column=held_out_group_column,
     )
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -123,6 +130,12 @@ def main() -> None:
         "physical_baseline_mean": physical_mean,
         "physical_baseline_std": physical_std,
         "columns": columns.__dict__,
+        "split_strategy": split_strategy,
+        "split_seed": split_seed,
+        "split_group_column": group_by_column or columns.run,
+        "held_out_group_column": held_out_group_column,
+        "held_out_group": held_out_group,
+        "split_manifest": manifest.metadata,
     }
     (output_dir / "metadata.json").write_text(json.dumps(metadata, indent=2, default=str), encoding="utf-8")
     print(f"Wrote dataset partitions and metadata to {output_dir}")

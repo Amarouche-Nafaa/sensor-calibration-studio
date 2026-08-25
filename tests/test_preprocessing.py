@@ -33,6 +33,28 @@ def test_resampling_and_features_are_finite():
     assert np.isfinite(out[names].to_numpy()).all()
 
 
+def test_resampling_preserves_input_run_id_across_a_long_timestamp_gap():
+    columns = ColumnSpec()
+    source = pd.DataFrame(
+        {
+            "timestamp": pd.to_datetime(
+                ["2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z", "2026-01-01T00:30:00Z", "2026-01-01T00:30:01Z"],
+                utc=True,
+            ),
+            "cheap_temperature_c": [20.0, 20.1, 21.0, 21.1],
+            "reference_temperature_c": [20.2, 20.3, 21.2, 21.3],
+            "run_id": ["operator_run", "operator_run", "operator_run", "operator_run"],
+        }
+    )
+
+    out = resample_common_grid(
+        SensorFrame(source, columns), frequency_hz=1.0, max_interpolation_gap_seconds=600.0
+    )
+
+    assert out["run_id"].eq("operator_run").all()
+    assert out["run_id"].nunique() == 1
+
+
 def test_windows_do_not_cross_runs():
     columns = ColumnSpec()
     frame, names = add_features(make_frame(), columns, 1.0)

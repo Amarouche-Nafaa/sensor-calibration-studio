@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the following metadata."
+title: "Sensor Calibration Studio"
+version: 0.1.0
+date-released: 2026-08-24
+license: MIT
+type: software
+authors:
+  - name: "Sensor Calibration Project Contributors"
+abstract: "Local-first paired-sensor calibration with a temperature thermal/TCN pipeline and modality-aware scalar workflows."

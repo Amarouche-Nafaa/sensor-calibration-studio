@@ -1,0 +1,34 @@
+experiment:
+  name: co2_pair_holdout
+
+measurement:
+  type: gas
+  gas_species: co2
+  sensing_principle: ndir
+  value_unit: ppm
+  reference_unit: ppm
+  physical_min: 0.0
+  transform: log1p
+  recommended_context: [temperature, relative_humidity, pressure]
+
+columns:
+  timestamp: timestamp
+  cheap_value: cheap_co2_ppm
+  reference_value: reference_co2_ppm
+  run_id: run_id
+  pair_id: sensor_pair_id
+  site_id: site_id
+  condition_id: condition_id
+  context_columns: [temperature_c, relative_humidity_pct, pressure_hpa]
+  sensor_age_days: sensor_age_days
+  time_since_calibration_days: time_since_calibration_days
+  maintenance_event: maintenance_event
+
+splits:
+  holdout_strategy: pair
+  held_out_entity: pair_004
+  seed: 42
+  fractions: {train: 0.7, validation: 0.1, calibration: 0.1, test: 0.1}
+
+model:
+  baseline: static_affine

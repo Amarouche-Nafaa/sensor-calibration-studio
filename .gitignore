@@ -7,18 +7,33 @@ __pycache__/
 .mypy_cache/
 .ipynb_checkpoints/
 *.egg-info/
+.coverage
+htmlcov/
 
-# Experiment outputs (regenerable from configs + data; metrics are exported
-# to experiments_index.csv which IS tracked)
+# Local editor state
+.idea/
+
+# User data, derived configurations, logs, and calibration outputs
+data/
+real_data/*
+!real_data/README.md
+local_calibration_outputs/
+configs/local_studio_overrides/
+artifacts/
+*.log
+experiments_index.csv
+
+# Experiment outputs (regenerable from local inputs and configurations)
 experiment_real_data/
 experiments/
-
-# Datasets (large; provenance documented in real_data/*/README.md)
-real_data/**/*.csv
 
 # Local notes
 mynotes.md
 
+# One-time interactive exploratory output
+senseurcity_*_overview.html
+
 # OS noise
 Thumbs.db
 .DS_Store
+desktop.ini

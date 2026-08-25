@@ -26,11 +26,11 @@ def _as_bool(value: object, default: bool = False) -> bool:
     return bool(value)
 
 
-def _read_ablation(config: dict, section_keys: tuple[str, ...] = ("ex_real005", "multidevice")) -> tuple[str, bool, bool, bool]:
-    """Read and validate the optional ablation configuration.
+def _read_ablation(config: dict, section_keys: tuple[str, ...] = ("model_mode", "ex_real005", "multidevice")) -> tuple[str, bool, bool, bool]:
+    """Read and validate the model-mode configuration.
 
-    Supports the historical ``ex_real005`` section and the newer
-    ``multidevice`` section (first present key wins).
+    Supports the current ``model_mode`` section and the legacy
+    ``ex_real005``/``multidevice`` sections (first present key wins).
     """
     ablation: dict = {}
     for key in section_keys:
@@ -44,11 +44,15 @@ def _read_ablation(config: dict, section_keys: tuple[str, ...] = ("ex_real005", 
         "physical_only": "physical_only",
         "no_physics": "no_physics",
         "nophysics": "no_physics",
+        "noph": "no_physics",
+        "np": "no_physics",
         "hybrid": "hybrid",
+        "hy": "hybrid",
+        "h": "hybrid",
     }
     if mode not in mode_aliases:
         raise ValueError(
-            "ex_real005.mode must be one of: physical_only, no_physics, hybrid"
+            "mode must be one of: hy (hybrid), noph (no_physics), physical_only"
         )
     mode = mode_aliases[mode]
 

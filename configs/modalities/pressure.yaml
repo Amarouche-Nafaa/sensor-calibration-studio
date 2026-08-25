@@ -1,0 +1,33 @@
+experiment:
+  name: pressure_pair_holdout
+
+measurement:
+  type: pressure
+  value_unit: hPa
+  reference_unit: hPa
+  physical_min: 800.0
+  physical_max: 1200.0
+  pressure_type: absolute
+  pressure_dynamics: static
+  recommended_context: [temperature]
+
+columns:
+  timestamp: timestamp
+  cheap_value: cheap_pressure_hpa
+  reference_value: reference_pressure_hpa
+  run_id: run_id
+  pair_id: sensor_pair_id
+  site_id: site_id
+  condition_id: condition_id
+  context_columns: [temperature_c]
+  sensor_age_days: sensor_age_days
+  maintenance_event: maintenance_event
+
+splits:
+  holdout_strategy: pair
+  held_out_entity: pair_004
+  seed: 42
+  fractions: {train: 0.7, validation: 0.1, calibration: 0.1, test: 0.1}
+
+model:
+  baseline: static_affine

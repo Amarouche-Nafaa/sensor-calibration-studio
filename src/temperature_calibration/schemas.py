@@ -82,11 +82,15 @@ class SplitManifest:
     validation_groups: list[str]
     calibration_groups: list[str]
     test_groups: list[str]
+    metadata: dict[str, Any] = field(default_factory=dict)
 
-    def as_dict(self) -> dict[str, list[str]]:
-        return {
+    def as_dict(self) -> dict[str, Any]:
+        result: dict[str, Any] = {
             "train": self.train_groups,
             "validation": self.validation_groups,
             "calibration": self.calibration_groups,
             "test": self.test_groups,
         }
+        if self.metadata:
+            result["metadata"] = self.metadata
+        return result

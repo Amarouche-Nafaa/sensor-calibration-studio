@@ -27,12 +27,14 @@ synchronization:
   allow_fractional_lag: true
 
 splits:
-  train_fraction: 0.60
-  validation_fraction: 0.20
+  train_fraction: 0.70
+  validation_fraction: 0.10
   calibration_fraction: 0.10
   test_fraction: 0.10
   group_column: run_id
+  split_group_column: run_id
   guard_seconds: 60.0
+  split_strategy: stratified_group
 
 characterization:
   step_fraction: 0.6321205588
@@ -86,3 +88,12 @@ paths:
   interim_dir: data/interim
   processed_dir: data/processed
   artifact_dir: artifacts
+
+# ============================================================
+# Model mode switch (same as the real-data config)
+# mode: hy   -> hybrid     (gray-box thermal observer + TCN residual)
+# mode: noph -> no_physics (TCN only)
+# Branch flags are derived automatically from the mode.
+# ============================================================
+model_mode:
+  mode: hy

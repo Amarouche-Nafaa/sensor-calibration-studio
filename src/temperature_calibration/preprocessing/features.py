@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy.signal import savgol_filter
 from sklearn.preprocessing import StandardScaler
 
 from temperature_calibration.schemas import ColumnSpec, WindowedDataset

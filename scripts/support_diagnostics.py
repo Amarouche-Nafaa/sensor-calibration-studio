@@ -7,7 +7,6 @@ from typing import Any
 
 import numpy as np
 
-
 TAIL_LOW = 0.01
 TAIL_HIGH = 0.99
 TAIL_WINDOW_FRACTION = 0.05
@@ -149,7 +148,7 @@ def _partition_diagnostics(
     if target.get("q01") is not None and target.get("q99") is not None:
         target_tail = finite_y & ((y < target["q01"]) | (y > target["q99"]))
     return {
-        "n_windows": int(len(data["x"])),
+        "n_windows": len(data["x"]),
         "n_finite_target": int(finite_y.sum()),
         "target_summary": _summary(y),
         "feature_ood_window_fraction": float(np.mean(flags["ood_flag"])) if len(y) else 0.0,
@@ -180,7 +179,7 @@ def build_profile(dataset_dir: Path) -> dict[str, Any]:
         "schema_version": 1,
         "source": "train.npz support profile",
         "training_partition": str(train_path),
-        "n_training_windows": int(len(x_train)),
+        "n_training_windows": len(x_train),
         "window_shape": [int(v) for v in x_train.shape[1:]],
         "feature_names": names,
         "features": feature_profiles,

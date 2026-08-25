@@ -1,21 +1,42 @@
+# ============================================================
+# Mock-data experiment parameters. MUST stay at the very top
+# of the file: PowerShell requires param() first.
+# Override from the command line, e.g.:
+#   ./run_pipeline.ps1 -ExperimentNumber "002"
+# ============================================================
+param(
+    [string]$ExperimentNumber = "004",
+    [string]$SourceConfigRelativePath = "configs\default.yaml",
+    [int]$MockRuns = 12,
+    [int]$MockDurationSeconds = 900,
+    [string]$MockProfile = "mixed",
+    [int]$MockSeed = 42,
+    [switch]$EnableFaults
+)
+
 # Stop immediately if any command fails.
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-# ============================================================
-# CHANGE ONLY THIS NUMBER FOR EACH NEW EXPERIMENT.
-# Use "001", then "002", then "003", and so on.
-# ============================================================
-$ExperimentNumber = "003"
-$ExperimentId = "ex$ExperimentNumber"
+$ExperimentId = "ex_mock_$ExperimentNumber"
 
-# Make sure the script runs from the project root, even if launched
-# from another working directory.
+# Make sure the script runs from the project root, even if launched from another directory.
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+$Python = Join-Path $ProjectRoot ".venv\Scripts\python.exe"
 Set-Location $ProjectRoot
 
+if (-not (Test-Path -LiteralPath $SourceConfigRelativePath)) {
+    $SourceConfigRelativePath = Join-Path $ProjectRoot $SourceConfigRelativePath
+}
+$SourceConfig = Join-Path $ProjectRoot $SourceConfigRelativePath
+if (-not (Test-Path -LiteralPath $SourceConfig -PathType Leaf)) {
+    throw "Configuration file not found: $SourceConfig"
+}
+
 # ============================================================
-# Main experiment directories
+# Mock-data experiment folder tree.
+# Mirrors experiment_real_data 1:1 except for 01_mock_data,
+# which holds the generated synthetic CSV.
 # ============================================================
 $ExperimentsRoot = Join-Path $ProjectRoot "experiments"
 $ConfigDir = Join-Path $ExperimentsRoot "00_configs"
@@ -28,10 +49,10 @@ $HybridModelsDir = Join-Path $ExperimentsRoot "06_hybrid_models"
 $MonitorsDir = Join-Path $ExperimentsRoot "07_monitors"
 $EvaluationsDir = Join-Path $ExperimentsRoot "08_evaluations"
 $PredictionsDir = Join-Path $ExperimentsRoot "09_predictions"
-$NotesDir = Join-Path $ExperimentsRoot "10_notes"
+$NotesDir = Join-Path $ExperimentsRoot "09_notes"
 
 # ============================================================
-# Experiment-specific paths
+# Experiment-specific output paths.
 # ============================================================
 $ExperimentConfig = Join-Path $ConfigDir "${ExperimentId}_config.yaml"
 $MockDataFile = Join-Path $MockDataDir "${ExperimentId}_mock_data.csv"
@@ -46,27 +67,61 @@ $EvaluationOutput = Join-Path $EvaluationsDir $ExperimentId
 $PredictionCsv = Join-Path $PredictionsDir "${ExperimentId}_predictions.csv"
 $PredictionPlot = Join-Path $PredictionsDir "${ExperimentId}_calibration.png"
 $PredictionMetrics = Join-Path $PredictionsDir "${ExperimentId}_metrics.json"
+$PredictionExplorer = Join-Path $PredictionsDir "${ExperimentId}_explorer.html"
 $NotesFile = Join-Path $NotesDir "${ExperimentId}_notes.md"
 
 # ============================================================
-# Prevent accidental overwriting of an existing experiment.
+# Overwrite-safe cleanup for this exact experiment ID.
+# Rerunning the same ID replaces its prior artifacts without
+# touching other experiment IDs.
 # ============================================================
-$ExperimentAlreadyExists = @(
+$ExperimentPathsToRemove = @(
     $ExperimentConfig,
     $MockDataFile,
+    $ValidationFile,
+    $CharacterizationOutput,
     $DatasetFile,
+    $DatasetFilesDir,
     $BaselinesOutput,
     $HybridOutput,
     $MonitorOutput,
     $EvaluationOutput,
-    $PredictionCsv
-) | Where-Object { Test-Path $_ }
+    $PredictionCsv,
+    $PredictionPlot,
+    $PredictionMetrics,
+    $PredictionExplorer,
+    $NotesFile
+)
 
-if (@($ExperimentAlreadyExists).Count -gt 0) {
-    Write-Host "Experiment $ExperimentId already exists." -ForegroundColor Red
-    Write-Host "The script stopped to protect your previous results." -ForegroundColor Red
-    Write-Host "Change `$ExperimentNumber to a new value, such as 002." -ForegroundColor Yellow
-    exit 1
+foreach ($PathToRemove in $ExperimentPathsToRemove) {
+    if (Test-Path -LiteralPath $PathToRemove) {
+        Write-Host "Replacing existing artifact: $PathToRemove" -ForegroundColor Yellow
+        Remove-Item -LiteralPath $PathToRemove -Recurse -Force -ErrorAction Stop
+    }
+}
+
+$ExperimentOutputDirectories = @(
+    $ConfigDir,
+    $MockDataDir,
+    $ValidationDir,
+    $CharacterizationDir,
+    $DatasetDir,
+    $BaselinesDir,
+    $HybridModelsDir,
+    $MonitorsDir,
+    $EvaluationsDir,
+    $PredictionsDir,
+    $NotesDir
+)
+foreach ($OutputDirectory in $ExperimentOutputDirectories) {
+    if (Test-Path -LiteralPath $OutputDirectory -PathType Container) {
+        Get-ChildItem -LiteralPath $OutputDirectory -Force -ErrorAction Stop |
+            Where-Object { $_.Name -like "${ExperimentId}*" } |
+            ForEach-Object {
+                Write-Host "Replacing same-ID output: $($_.FullName)" -ForegroundColor Yellow
+                Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction Stop
+            }
+    }
 }
 
 # ============================================================
@@ -97,133 +152,164 @@ foreach ($Directory in $DirectoriesToCreate) {
 }
 
 # Save the exact configuration used by this experiment.
-Copy-Item "configs\default.yaml" $ExperimentConfig
+Copy-Item -LiteralPath $SourceConfig -Destination $ExperimentConfig
 
 Write-Host "==============================================" -ForegroundColor Green
-Write-Host "Starting experiment $ExperimentId" -ForegroundColor Green
+Write-Host "Starting mock-data experiment $ExperimentId" -ForegroundColor Green
+Write-Host "Generated data: $MockDataFile" -ForegroundColor Green
 Write-Host "==============================================" -ForegroundColor Green
 
 # ============================================================
 # 0. Generate synthetic paired-sensor data.
+# The generator writes a schema-compatible CSV with known
+# injected sensor errors; every later stage is identical to
+# the real-data pipeline.
 # ============================================================
 Write-Host "0. Generating mock data..." -ForegroundColor Cyan
-
-python scripts\generate_mock_data.py `
-    --output $MockDataFile `
-    --runs 12 `
-    --duration-seconds 900 `
-    --reference-frequency-hz 2 `
-    --cheap-frequency-hz 1 `
-    --profile mixed `
-    --seed 42
+$GeneratorArgs = @(
+    "scripts\generate_mock_data.py",
+    "--output", $MockDataFile,
+    "--runs", $MockRuns,
+    "--duration-seconds", $MockDurationSeconds,
+    "--profile", $MockProfile,
+    "--seed", $MockSeed
+)
+if ($EnableFaults) { $GeneratorArgs += "--enable-faults" }
+& $Python @GeneratorArgs
+if($LASTEXITCODE -ne 0){ throw "Mock data generation failed with exit code $LASTEXITCODE" }
 
 # ============================================================
 # 1. Validate the generated raw data.
 # ============================================================
 Write-Host "1. Validating raw data..." -ForegroundColor Cyan
-
-python scripts\validate_data.py `
+& $Python scripts\validate_data.py `
     --input $MockDataFile `
     --config $ExperimentConfig `
     --output $ValidationFile
+if($LASTEXITCODE -ne 0){ throw "Validation failed with exit code $LASTEXITCODE" }
 
 # ============================================================
 # 2. Characterize sensor behavior.
 # ============================================================
 Write-Host "2. Characterizing sensors..." -ForegroundColor Cyan
-
-python scripts\characterize.py `
+& $Python scripts\characterize.py `
     --input $MockDataFile `
     --config $ExperimentConfig `
     --output $CharacterizationOutput
+if($LASTEXITCODE -ne 0){ throw "Characterization failed with exit code $LASTEXITCODE" }
 
 # ============================================================
 # 3. Synchronize, scale, split, and build model windows.
-# The script creates ${ExperimentId}_dataset_files automatically.
 # ============================================================
 Write-Host "3. Building synchronized dataset..." -ForegroundColor Cyan
-
-python scripts\build_dataset.py `
+& $Python scripts\build_dataset.py `
     --input $MockDataFile `
     --config $ExperimentConfig `
     --output $DatasetFile
+if($LASTEXITCODE -ne 0){ throw "Dataset build failed with exit code $LASTEXITCODE" }
+
+# ============================================================
+# 3b. Profile training support and partition coverage.
+# ============================================================
+$SupportProfile = Join-Path $EvaluationsDir "${ExperimentId}_training_support.json"
+Write-Host "3b. Profiling training support and OOD coverage..." -ForegroundColor Cyan
+& $Python scripts\support_diagnostics.py `
+    --dataset-dir $DatasetFilesDir `
+    --output $SupportProfile
+if($LASTEXITCODE -ne 0){ throw "Training-support diagnostics failed with exit code $LASTEXITCODE" }
 
 # ============================================================
 # 4. Train classical baseline models.
 # ============================================================
 Write-Host "4. Training baseline models..." -ForegroundColor Cyan
-
-python scripts\train_baselines.py `
+& $Python scripts\train_baselines.py `
     --input $DatasetFile `
     --config $ExperimentConfig `
     --output $BaselinesOutput
+if($LASTEXITCODE -ne 0){ throw "Baseline training failed with exit code $LASTEXITCODE" }
 
 # ============================================================
 # 5. Train the hybrid thermal-observer plus TCN model.
+# Mode (hybrid / no_physics / physical_only) comes from the
+# config's ablation section, exactly like the real pipeline.
 # ============================================================
 Write-Host "5. Training hybrid model..." -ForegroundColor Cyan
-
-python scripts\train_hybrid.py `
+& $Python scripts\train_hybrid.py `
     --input $DatasetFile `
     --config $ExperimentConfig `
     --output $HybridOutput
+if($LASTEXITCODE -ne 0){ throw "Hybrid training failed with exit code $LASTEXITCODE" }
 
 # ============================================================
 # 6. Calibrate uncertainty intervals and fault thresholds.
 # ============================================================
 Write-Host "6. Calibrating monitor..." -ForegroundColor Cyan
-
-python scripts\calibrate_monitor.py `
+& $Python scripts\calibrate_monitor.py `
     --input $DatasetFile `
     --model $HybridOutput `
     --config $ExperimentConfig `
     --output $MonitorOutput
+if($LASTEXITCODE -ne 0){ throw "Monitor calibration failed with exit code $LASTEXITCODE" }
 
 # ============================================================
 # 7. Evaluate on the untouched test partition.
 # ============================================================
 Write-Host "7. Evaluating model..." -ForegroundColor Cyan
-
-python scripts\evaluate.py `
+& $Python scripts\evaluate.py `
     --input $DatasetFile `
     --model $HybridOutput `
     --config $ExperimentConfig `
     --output $EvaluationOutput
+if($LASTEXITCODE -ne 0){ throw "Evaluation failed with exit code $LASTEXITCODE" }
 
 # ============================================================
 # 8. Generate final CSV, plot, and scientific metrics report.
+# predict.py is the generic predictor used for mock data;
+# predict_real_data.py is the real-tree equivalent.
 # ============================================================
 Write-Host "8. Generating final predictions and visualization..." -ForegroundColor Cyan
-
 $TestWindows = Join-Path $DatasetFilesDir "test.npz"
 
-python scripts\predict.py `
+& $Python scripts\predict.py `
     --windows $TestWindows `
     --model $HybridOutput `
     --monitor $MonitorOutput `
     --output $PredictionCsv `
     --plot $PredictionPlot `
     --metrics $PredictionMetrics
+if($LASTEXITCODE -ne 0){ throw "Prediction stage failed with exit code $LASTEXITCODE" }
 
 # ============================================================
-# 9. Create a notes template for the experiment.
+# 8b. Annotate predictions with training-support and OOD flags.
 # ============================================================
-if (-not (Test-Path $NotesFile)) {
-    # Find every artifact belonging to this experiment. This works whether the
-    # experiment ID is the folder name (for example ...\ex001\metrics.json)
-    # or part of the filename (for example ex001_metrics.json).
-    $ProjectRoot = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-    $ExperimentsRoot = Join-Path $ProjectRoot "experiments"
-    $ExperimentPathToken = [regex]::Escape("\$ExperimentId\")
+Write-Host "8b. Adding training-support/OOD diagnostics..." -ForegroundColor Cyan
+& $Python scripts\annotate_ood.py `
+    --windows $TestWindows `
+    --profile $SupportProfile `
+    --predictions $PredictionCsv `
+    --metrics $PredictionMetrics
+if($LASTEXITCODE -ne 0){ throw "OOD annotation failed with exit code $LASTEXITCODE" }
 
-    $ExperimentFiles = @()
-    if (Test-Path $ExperimentsRoot) {
-        $ExperimentFiles = @(Get-ChildItem -Path $ExperimentsRoot -Recurse -File -ErrorAction SilentlyContinue |
-            Where-Object {
-                $_.FullName -match $ExperimentPathToken -or
-                $_.Name -like "*$ExperimentId*"
-            })
-    }
+# ============================================================
+# 8c. Export the interactive HTML calibration explorer.
+# ============================================================
+Write-Host "8c. Exporting interactive HTML explorer..." -ForegroundColor Cyan
+& $Python scripts\export_interactive_plot.py `
+    --predictions $PredictionCsv `
+    --output $PredictionExplorer
+if($LASTEXITCODE -ne 0){ throw "Interactive explorer export failed with exit code $LASTEXITCODE" }
+
+# ============================================================
+# 8d. Append this experiment to the project results index.
+# ============================================================
+Write-Host "8d. Updating experiments_index.csv..." -ForegroundColor Cyan
+& $Python scripts\build_results_index.py --append $PredictionMetrics --tree mock
+
+# ============================================================
+# 9. Create a notes file containing all calculated results.
+# ============================================================
+if (-not (Test-Path -LiteralPath $NotesFile)) {
+    $ResultLines = @()
 
     function Add-ResultHeading {
         param([string]$Title)
@@ -234,150 +320,53 @@ if (-not (Test-Path $NotesFile)) {
     function Add-JsonArtifact {
         param(
             [string]$Title,
-            [System.IO.FileInfo]$File
+            [string]$Path
         )
-        if ($null -eq $File) {
-            $script:ResultLines += "${Title}: not found"
+        Add-ResultHeading $Title
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+            $script:ResultLines += "Not found: $Path"
             return
         }
-        Add-ResultHeading $Title
         try {
-            $JsonObject = Get-Content -LiteralPath $File.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            $JsonObject = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
             $script:ResultLines += ($JsonObject | ConvertTo-Json -Depth 30)
         }
         catch {
-            $script:ResultLines += "Could not parse $($File.FullName): $($_.Exception.Message)"
-            $script:ResultLines += (Get-Content -LiteralPath $File.FullName -Raw -Encoding UTF8)
+            $script:ResultLines += "Could not parse ${Path}: $($_.Exception.Message)"
+            $script:ResultLines += (Get-Content -LiteralPath $Path -Raw -Encoding UTF8)
         }
     }
 
     function Add-CsvArtifact {
         param(
             [string]$Title,
-            [System.IO.FileInfo]$File
+            [string]$Path
         )
-        if ($null -eq $File) {
-            $script:ResultLines += "${Title}: not found"
+        Add-ResultHeading $Title
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+            $script:ResultLines += "Not found: $Path"
             return
         }
-        Add-ResultHeading $Title
-        $script:ResultLines += (Get-Content -LiteralPath $File.FullName -Raw -Encoding UTF8).TrimEnd()
+        $script:ResultLines += (Get-Content -LiteralPath $Path -Raw -Encoding UTF8).TrimEnd()
     }
 
-    function Find-Artifact {
-        param(
-            [string]$Name,
-            [string]$PathPart = $null
-        )
-        $Candidates = @($ExperimentFiles | Where-Object {
-            $_.Name -eq $Name -and
-            ([string]::IsNullOrWhiteSpace($PathPart) -or $_.FullName -like "*$PathPart*")
-        })
-        if ($Candidates.Count -gt 0) {
-            return $Candidates[0]
-        }
-        return $null
-    }
+    Add-ResultHeading "Input and configuration"
+    $ResultLines += "mock_data_csv: $MockDataFile"
+    $ResultLines += "source_configuration: $SourceConfig"
+    $ResultLines += "copied_experiment_configuration: $ExperimentConfig"
+    $ResultLines += "mock_settings: runs=$MockRuns duration_seconds=$MockDurationSeconds profile=$MockProfile seed=$MockSeed faults=$EnableFaults"
 
-    # Every JSON artifact is copied into the notes file in formatted form.
-    # This captures all calculated fields without requiring the script to know
-    # each future metric name in advance.
-    $script:ResultLines = @()
-    $ValidationFile = @($ExperimentFiles | Where-Object {
-        $_.Name -match "validation.*\.json$|raw_validation\.json$"
-    } | Select-Object -First 1)
-    $BaselineMetricsFile = Find-Artifact -Name "metrics.json" -PathPart "05_baselines"
-    $HybridHistoryFile = Find-Artifact -Name "best.history.json" -PathPart "06_hybrid_models"
-    $HybridConfigFile = Find-Artifact -Name "model_config.json" -PathPart "06_hybrid_models"
-    $ConformalFile = Find-Artifact -Name "conformal.json" -PathPart "07_monitors"
-    $MonitorFile = Find-Artifact -Name "monitor.json" -PathPart "07_monitors"
-    $EvaluationMetricsFile = Find-Artifact -Name "metrics.json" -PathPart "08_evaluations"
-
-    Add-JsonArtifact -Title "Validation report" -File $ValidationFile
-
-    $CharacterizationSummary = Find-Artifact -Name "summary.csv" -PathPart "03_characterization"
-    $CharacterizationSteps = Find-Artifact -Name "steps.csv" -PathPart "03_characterization"
-    $CharacterizationPlateaus = Find-Artifact -Name "plateaus.csv" -PathPart "03_characterization"
-    Add-CsvArtifact -Title "Characterization summary" -File $CharacterizationSummary
-    Add-CsvArtifact -Title "Characterization steps" -File $CharacterizationSteps
-    Add-CsvArtifact -Title "Characterization plateaus" -File $CharacterizationPlateaus
-
-    Add-JsonArtifact -Title "All baseline model metrics" -File $BaselineMetricsFile
-    Add-JsonArtifact -Title "Hybrid training history" -File $HybridHistoryFile
-    Add-JsonArtifact -Title "Hybrid model configuration" -File $HybridConfigFile
-    Add-JsonArtifact -Title "Conformal uncertainty calibration" -File $ConformalFile
-    Add-JsonArtifact -Title "Fault monitor configuration" -File $MonitorFile
-    Add-JsonArtifact -Title "Held-out evaluation metrics" -File $EvaluationMetricsFile
-
-    # Summarize every numeric column and every categorical status in the
-    # prediction CSV, so newly added prediction columns are captured too.
-    $PredictionFile = @($ExperimentFiles | Where-Object {
-        $_.Extension -eq ".csv" -and
-        $_.FullName -like "*09_predictions*"
-    } | Select-Object -First 1)
-
-    if ($null -ne $PredictionFile) {
-        Add-ResultHeading "Prediction-file summary"
-        try {
-            $PredictionRows = @(Import-Csv -LiteralPath $PredictionFile.FullName)
-            $script:ResultLines += "source_file: $($PredictionFile.FullName)"
-            $script:ResultLines += "rows: $($PredictionRows.Count)"
-
-            if ($PredictionRows.Count -gt 0) {
-                $PropertyNames = @($PredictionRows[0].PSObject.Properties.Name)
-                foreach ($PropertyName in $PropertyNames) {
-                    $NumericValues = @()
-                    foreach ($Row in $PredictionRows) {
-                        $ParsedValue = 0.0
-                        $TextValue = [string]$Row.$PropertyName
-                        if ([double]::TryParse(
-                            $TextValue,
-                            [System.Globalization.NumberStyles]::Float,
-                            [System.Globalization.CultureInfo]::InvariantCulture,
-                            [ref]$ParsedValue
-                        )) {
-                            $NumericValues += $ParsedValue
-                        }
-                    }
-
-                    if ($NumericValues.Count -gt 0) {
-                        $Mean = ($NumericValues | Measure-Object -Average).Average
-                        $Minimum = ($NumericValues | Measure-Object -Minimum).Minimum
-                        $Maximum = ($NumericValues | Measure-Object -Maximum).Maximum
-                        $SquaredDeviation = 0.0
-                        foreach ($Value in $NumericValues) {
-                            $SquaredDeviation += [math]::Pow(($Value - $Mean), 2)
-                        }
-                        $StandardDeviation = if ($NumericValues.Count -gt 1) {
-                            [math]::Sqrt($SquaredDeviation / ($NumericValues.Count - 1))
-                        } else { 0.0 }
-                        $script:ResultLines += ("{0}: count={1}; mean={2}; std={3}; min={4}; max={5}" -f `
-                            $PropertyName, $NumericValues.Count, `
-                            ([math]::Round($Mean, 8)), `
-                            ([math]::Round($StandardDeviation, 8)), `
-                            ([math]::Round($Minimum, 8)), `
-                            ([math]::Round($Maximum, 8)))
-                    }
-                }
-
-                $StatusProperty = @("status", "fault_status", "monitor_status", "state") |
-                    Where-Object { $PropertyNames -contains $_ } |
-                    Select-Object -First 1
-                if ($null -ne $StatusProperty) {
-                    $script:ResultLines += "status_counts:"
-                    foreach ($Group in @($PredictionRows | Group-Object -Property $StatusProperty | Sort-Object Name)) {
-                        $script:ResultLines += "  $($Group.Name): $($Group.Count)"
-                    }
-                }
-            }
-        }
-        catch {
-            $script:ResultLines += "Could not summarize prediction file: $($_.Exception.Message)"
-        }
-    }
-    else {
-        $script:ResultLines += "Prediction-file summary: prediction CSV not found"
-    }
+    Add-JsonArtifact -Title "Validation report" -Path $ValidationFile
+    Add-CsvArtifact -Title "Characterization summary" -Path (Join-Path $CharacterizationOutput "summary.csv")
+    Add-CsvArtifact -Title "Characterization steps" -Path (Join-Path $CharacterizationOutput "steps.csv")
+    Add-CsvArtifact -Title "Characterization plateaus" -Path (Join-Path $CharacterizationOutput "plateaus.csv")
+    Add-JsonArtifact -Title "All baseline model metrics" -Path (Join-Path $BaselinesOutput "metrics.json")
+    Add-JsonArtifact -Title "Hybrid training history" -Path (Join-Path $HybridOutput "best.history.json")
+    Add-JsonArtifact -Title "Hybrid model configuration" -Path (Join-Path $HybridOutput "model_config.json")
+    Add-JsonArtifact -Title "Conformal uncertainty calibration" -Path (Join-Path $MonitorOutput "conformal.json")
+    Add-JsonArtifact -Title "Fault monitor configuration" -Path (Join-Path $MonitorOutput "monitor.json")
+    Add-JsonArtifact -Title "Held-out evaluation metrics" -Path (Join-Path $EvaluationOutput "metrics.json")
+    Add-JsonArtifact -Title "Prediction metrics" -Path $PredictionMetrics
 
     $ResultsText = $ResultLines -join [Environment]::NewLine
 
@@ -390,21 +379,14 @@ $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
 
 ## Purpose
 
-Describe what this experiment is testing.
+Describe what this mock-data experiment is testing.
 
-## Generator settings
+## Source data
 
-- Runs: 12
-- Duration per run: 900 seconds
-- Reference frequency: 2 Hz
-- Cheap-sensor frequency: 1 Hz
-- Profile: mixed
-- Random seed: 42
-
-## Model settings
-
-Record any changes made to the copied configuration file:
-`$ExperimentConfig
+- Generated CSV: `$MockDataFile`
+- Configuration: `$SourceConfig`
+- Copied configuration used by this experiment: `$ExperimentConfig`
+- Generator settings: runs=$MockRuns, duration=${MockDurationSeconds}s, profile=$MockProfile, seed=$MockSeed, faults=$EnableFaults
 
 ## Results
 
@@ -412,20 +394,11 @@ $ResultsText
 
 ## Observations
 
-Record anything unusual about the plots or training process.
-"@ | Set-Content -Path $NotesFile -Encoding UTF8
+Record anything unusual about the plots, fault flags, or training process.
+"@ | Set-Content -LiteralPath $NotesFile -Encoding UTF8
 }
 
-
 Write-Host "==============================================" -ForegroundColor Green
-Write-Host "Experiment $ExperimentId completed successfully." -ForegroundColor Green
-Write-Host "Raw data:       $MockDataFile" -ForegroundColor Green
-Write-Host "Dataset:        $DatasetFile" -ForegroundColor Green
-Write-Host "Model:          $HybridOutput" -ForegroundColor Green
-Write-Host "Monitor:        $MonitorOutput" -ForegroundColor Green
-Write-Host "Predictions:    $PredictionCsv" -ForegroundColor Green
-Write-Host "Plot:           $PredictionPlot" -ForegroundColor Green
-Write-Host "Metrics:        $PredictionMetrics" -ForegroundColor Green
-Write-Host "Notes:          $NotesFile" -ForegroundColor Green
-Write-Host "==============================================" -ForegroundColor Green
-
+Write-Host "Mock-data experiment $ExperimentId completed." -ForegroundColor Green
+Write-Host "All outputs were written under: $ExperimentsRoot" -ForegroundColor Green
+Write-Host "=============================================="

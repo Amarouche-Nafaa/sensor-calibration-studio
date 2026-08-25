@@ -1,0 +1,3 @@
+timestamp,cheap_pressure_hpa,reference_pressure_hpa,temperature_c,sensor_pair_id,run_id,site_id,condition_id,sensor_age_days,maintenance_event
+2026-01-01T00:00:00Z,1011.8,1012.1,21.6,pair_001,run_001,Antwerp,colocation_001,18,false
+2026-01-01T00:05:00Z,1011.9,1012.3,21.7,pair_001,run_001,Antwerp,colocation_001,18,false
