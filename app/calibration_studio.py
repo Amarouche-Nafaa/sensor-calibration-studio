@@ -19,6 +19,7 @@ from temperature_calibration.local_temperature_job import (
     TemperaturePipelineRequest,
     launch_temperature_pipeline,
     stage_temperature_csv,
+    studio_temperature_launch_log_path,
 )
 from temperature_calibration.measurement import MeasurementSpec
 from temperature_calibration.quality import profile_calibration_data
@@ -247,7 +248,7 @@ def render_integrated_temperature_workflow(source, mapping, held_out: str | None
             try:
                 project_root = Path(__file__).resolve().parents[1]
                 staged_data = stage_temperature_csv(project_root, source.name, source.getvalue(), experiment_id)
-                log_path = Path(output_dir).expanduser() / "09_notes" / f"ex_real_{experiment_id}_studio_launch.log"
+                log_path = studio_temperature_launch_log_path(project_root, experiment_id)
                 process = launch_temperature_pipeline(
                     project_root,
                     TemperaturePipelineRequest(

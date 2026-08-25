@@ -7,6 +7,7 @@ from temperature_calibration.local_temperature_job import (
     TemperaturePipelineRequest,
     build_temperature_pipeline_command,
     stage_temperature_csv,
+    studio_temperature_launch_log_path,
     write_temperature_override_config,
 )
 
@@ -98,3 +99,17 @@ def test_stage_temperature_csv_writes_to_local_real_data_workspace(tmp_path: Pat
 
     assert relative == "studio_uploads\\045_source_data.csv" or relative == "studio_uploads/045_source_data.csv"
     assert (tmp_path / "real_data" / relative).read_bytes() == b"timestamp\n"
+
+
+def test_studio_temperature_launch_log_is_outside_pipeline_output_root(tmp_path: Path) -> None:
+    request = TemperaturePipelineRequest(
+        "run 046",
+        "studio_uploads\\046_input.csv",
+        "configs\\model.yaml",
+        output_root=str(tmp_path / "predictions"),
+    )
+
+    log_path = studio_temperature_launch_log_path(tmp_path, request.experiment_number)
+
+    assert log_path == tmp_path / ".studio_runtime" / "temperature_logs" / "ex_real_run_046_studio_launch.log"
+    assert not log_path.is_relative_to(Path(request.output_root))

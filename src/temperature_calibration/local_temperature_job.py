@@ -96,6 +96,16 @@ def stage_temperature_csv(
     return str(destination.relative_to(root / "real_data"))
 
 
+def studio_temperature_launch_log_path(project_root: str | Path, experiment_number: str) -> Path:
+    """Return an ignored runtime log path that pipeline output cleanup cannot remove."""
+
+    root = Path(project_root).resolve()
+    safe_experiment = re.sub(r"[^A-Za-z0-9_.-]+", "_", experiment_number).strip("._")
+    if not safe_experiment:
+        raise ValueError("Experiment ID must contain at least one letter or number")
+    return root / ".studio_runtime" / "temperature_logs" / f"ex_real_{safe_experiment}_studio_launch.log"
+
+
 def write_temperature_override_config(project_root: str | Path, request: TemperaturePipelineRequest) -> TemperaturePipelineRequest:
     """Write a local derived YAML only when supported full-model controls were changed."""
 
