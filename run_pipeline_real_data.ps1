@@ -77,6 +77,11 @@ $PredictionCsv = Join-Path $PredictionsDir "${ExperimentId}_predictions.csv"
 $PredictionPlot = Join-Path $PredictionsDir "${ExperimentId}_calibration.png"
 $PredictionMetrics = Join-Path $PredictionsDir "${ExperimentId}_metrics.json"
 $PredictionExplorer = Join-Path $PredictionsDir "${ExperimentId}_explorer.html"
+$PredictionTimeSeries = Join-Path $PredictionsDir "${ExperimentId}_interactive_time_series.html"
+$PredictionResiduals = Join-Path $PredictionsDir "${ExperimentId}_interactive_residuals_over_time.html"
+$PredictionAbsoluteError = Join-Path $PredictionsDir "${ExperimentId}_interactive_absolute_error_distribution.html"
+$PredictionSupport = Join-Path $PredictionsDir "${ExperimentId}_interactive_training_support.html"
+$PredictionModelDir = Join-Path $PredictionsDir "model"
 $NotesFile = Join-Path $NotesDir "${ExperimentId}_notes.md"
 
 # ============================================================
@@ -99,6 +104,11 @@ $ExperimentPathsToRemove = @(
     $PredictionPlot,
     $PredictionMetrics,
     $PredictionExplorer,
+    $PredictionTimeSeries,
+    $PredictionResiduals,
+    $PredictionAbsoluteError,
+    $PredictionSupport,
+    $PredictionModelDir,
     $NotesFile
 )
 
@@ -276,12 +286,20 @@ Write-Host "8b. Adding training-support/OOD diagnostics..." -ForegroundColor Cya
     --metrics $PredictionMetrics
 
 # ============================================================
-# 8c. Export the interactive HTML calibration explorer.
-# Scroll-to-zoom / drag-to-pan / hover-tooltip replacement and
-# companion for the static PNG, generated from the final CSV
-# (after OOD annotation so all columns exist).
+# 8c. Export four standalone interactive diagnostics from the
+# final CSV after OOD annotation so support flags are included.
 # ============================================================
-Write-Host "8c. Exporting interactive HTML explorer..." -ForegroundColor Cyan
+Write-Host "8c. Exporting four interactive HTML diagnostics..." -ForegroundColor Cyan
+& $Python scripts\export_temperature_diagnostics.py `
+    --predictions $PredictionCsv `
+    --output-dir $PredictionsDir
+$DiagnosticsExit = $LASTEXITCODE
+if($DiagnosticsExit -ne 0){ throw "Interactive diagnostic export failed with exit code $DiagnosticsExit" }
+
+# ============================================================
+# 8d. Keep the established combined explorer for compatibility.
+# ============================================================
+Write-Host "8d. Exporting combined interactive HTML explorer..." -ForegroundColor Cyan
 & $Python scripts\export_interactive_plot.py `
     --predictions $PredictionCsv `
     --output $PredictionExplorer
@@ -289,9 +307,24 @@ $ExplorerExit = $LASTEXITCODE
 if($ExplorerExit -ne 0){ throw "Interactive explorer export failed with exit code $ExplorerExit" }
 
 # ============================================================
-# 8d. Append this experiment to the project results index.
+# 8e. Export the deployable full-temperature bundle under
+# 08_predictions\model alongside final prediction artifacts.
 # ============================================================
-Write-Host "8d. Updating experiments_index.csv..." -ForegroundColor Cyan
+Write-Host "8e. Exporting deployable temperature model bundle..." -ForegroundColor Cyan
+& $Python scripts\export_temperature_model_bundle.py `
+    --model-dir $HybridOutput `
+    --dataset-dir $DatasetFilesDir `
+    --monitor-dir $MonitorOutput `
+    --config $ExperimentConfig `
+    --split-manifest (Join-Path $DatasetFilesDir "split_manifest.json") `
+    --output $PredictionModelDir
+$BundleExit = $LASTEXITCODE
+if($BundleExit -ne 0){ throw "Temperature model bundle export failed with exit code $BundleExit" }
+
+# ============================================================
+# 8f. Append this experiment to the project results index.
+# ============================================================
+Write-Host "8f. Updating experiments_index.csv..." -ForegroundColor Cyan
 & $Python scripts\build_results_index.py --append $PredictionMetrics --tree real --output (Join-Path $ExperimentRoot "experiments_index.csv")
 
 

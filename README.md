@@ -8,7 +8,7 @@ All CSV files, model artifacts, reports, and logs remain on the user’s compute
 
 | Workflow | Purpose | Main outputs |
 |---|---|---|
-| Temperature | Full local thermal observer and causal TCN calibration with an exclusive sensor-unit test holdout | Experiment configuration, datasets, trained model, monitor, predictions, metrics, interactive explorer, and logs |
+| Temperature | Full local thermal observer and causal TCN calibration with an exclusive sensor-unit test holdout | Experiment configuration, datasets, trained model, monitor, predictions, metrics, five interactive HTML diagnostics, deployable model bundle, and logs |
 | Relative humidity, pressure, gas, custom scalar | Local paired-scalar identity or affine calibration with modality-aware validation | Deployable scalar model package, predictions, metrics, split manifest, model card, and four interactive HTML diagnostics |
 
 The studio always reserves every run of one selected `sensor_unit_id` for final testing. Train, validation, and calibration allocations apply only to the remaining units and must total 100%.
@@ -80,6 +80,31 @@ The full pipeline can also be run from PowerShell after placing a local CSV unde
 ```
 
 The supplied `OutputRoot` keeps all generated artifacts outside the repository. Reusing an experiment ID replaces only output files for that ID within the chosen output root.
+
+The full-temperature workflow writes the following final artifacts under `08_predictions/`. The four named reports are independent, self-contained Plotly HTML files that can be opened locally without an internet connection. The established combined explorer remains available for compatibility.
+
+```text
+08_predictions/
+  ex_real_<experiment>_predictions.csv
+  ex_real_<experiment>_calibration.png
+  ex_real_<experiment>_metrics.json
+  ex_real_<experiment>_interactive_time_series.html
+  ex_real_<experiment>_interactive_residuals_over_time.html
+  ex_real_<experiment>_interactive_absolute_error_distribution.html
+  ex_real_<experiment>_interactive_training_support.html
+  ex_real_<experiment>_explorer.html
+  model/
+    best.pt
+    model_config.json
+    feature_transformer.joblib
+    state_space.joblib
+    conformal.json
+    monitor.json
+    temperature_bundle_manifest.json
+    MODEL_CARD.md
+```
+
+The `model/` bundle also includes the exact training configuration and split manifest, and records SHA-256 checksums in its manifest. It must be used with the repository’s compatible causal temperature preprocessing and validated before deployment to a different sensor pair, site, or operating range.
 
 ## Validation and development
 
